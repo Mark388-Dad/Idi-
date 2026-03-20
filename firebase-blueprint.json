@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user progress, goals, and favorite resources.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The user's unique ID." },
+        "displayName": { "type": "string", "description": "The user's display name." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "photoURL": { "type": "string", "description": "The user's photo URL." },
+        "progress": { 
+          "type": "object", 
+          "description": "User's progress in different sections.",
+          "properties": {
+            "friendships": { "type": "boolean" },
+            "schoolLife": { "type": "boolean" },
+            "academics": { "type": "boolean" },
+            "wellbeing": { "type": "boolean" }
+          }
+        },
+        "goals": { 
+          "type": "array", 
+          "items": { "type": "string" },
+          "description": "List of user's personal goals."
+        },
+        "favorites": { 
+          "type": "array", 
+          "items": { "type": "string" },
+          "description": "List of favorite resource IDs."
+        },
+        "role": { "type": "string", "enum": ["user", "admin"], "description": "User's role." }
+      },
+      "required": ["uid", "displayName", "email"]
+    },
+    "Post": {
+      "title": "Community Post",
+      "description": "A message shared by a student in the community forum.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The author's user ID." },
+        "authorName": { "type": "string", "description": "The author's name." },
+        "authorPhoto": { "type": "string", "description": "The author's photo URL." },
+        "content": { "type": "string", "description": "The content of the post." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the post was created." }
+      },
+      "required": ["uid", "authorName", "content", "createdAt"]
+    },
+    "Feedback": {
+      "title": "Section Feedback",
+      "description": "Student input on section content usefulness.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "description": "The ID of the section being rated." },
+        "rating": { "type": "number", "description": "Rating from 1 to 5." },
+        "comment": { "type": "string", "description": "Optional comment from the student." },
+        "uid": { "type": "string", "description": "The student's user ID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the feedback was submitted." }
+      },
+      "required": ["sectionId", "rating", "createdAt"]
+    },
+    "QuizResult": {
+      "title": "Quiz Result",
+      "description": "Stores the result of a student's quiz attempt.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The student's user ID." },
+        "quizId": { "type": "string", "description": "The ID of the quiz (e.g., 'academics', 'school-life')." },
+        "score": { "type": "number", "description": "The score achieved." },
+        "total": { "type": "number", "description": "The total possible score." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the quiz was completed." }
+      },
+      "required": ["uid", "quizId", "score", "total", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "A notification for a user about a new post or update.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The recipient's user ID." },
+        "title": { "type": "string", "description": "The notification title." },
+        "message": { "type": "string", "description": "The notification message." },
+        "type": { "type": "string", "enum": ["post", "update", "system"], "description": "The type of notification." },
+        "read": { "type": "boolean", "description": "Whether the notification has been read." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the notification was created." }
+      },
+      "required": ["uid", "title", "message", "type", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "UserProfile",
+      "description": "Collection of user profiles."
+    },
+    "/posts/{postId}": {
+      "schema": "Post",
+      "description": "Collection of community forum posts."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": "Feedback",
+      "description": "Collection of section feedback submissions."
+    },
+    "/quizResults/{resultId}": {
+      "schema": "QuizResult",
+      "description": "Collection of quiz results."
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Collection of user notifications."
+    }
+  }
+}

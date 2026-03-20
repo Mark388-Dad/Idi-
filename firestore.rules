@@ -1,0 +1,150 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid}
+    // Fields:
+    //   - uid: string (required) - The user's unique ID.
+    //   - displayName: string (required) - The user's display name.
+    //   - email: string (required, email format) - The user's email address.
+    //   - photoURL: string (optional) - The user's photo URL.
+    //   - progress: map (optional) - User's progress in different sections.
+    //   - goals: list (optional) - List of user's personal goals.
+    //   - favorites: list (optional) - List of favorite resource IDs.
+    //   - role: string (optional, enum: ['user', 'admin']) - User's role.
+    //
+    // Collection: posts
+    // Document ID: auto-generated
+    // Fields:
+    //   - uid: string (required) - The author's user ID.
+    //   - authorName: string (required) - The author's name.
+    //   - authorPhoto: string (optional) - The author's photo URL.
+    //   - content: string (required, size < 1000) - The content of the post.
+    //   - createdAt: timestamp (required) - When the post was created.
+    //
+    // Collection: feedback
+    // Document ID: auto-generated
+    // Fields:
+    //   - sectionId: string (required) - The ID of the section being rated.
+    //   - rating: number (required, 1-5) - Rating from 1 to 5.
+    //   - comment: string (optional, size < 500) - Optional comment.
+    //   - uid: string (optional) - The student's user ID.
+    //   - createdAt: timestamp (required) - When the feedback was submitted.
+    //
+    // Collection: quizResults
+    // Document ID: auto-generated
+    // Fields:
+    //   - uid: string (required) - The student's user ID.
+    //   - quizId: string (required) - The ID of the quiz.
+    //   - score: number (required) - The score achieved.
+    //   - total: number (required) - The total possible score.
+    //   - createdAt: timestamp (required) - When the quiz was completed.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "tonny.odundo@mpesafoundationacademy.ac.ke" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'displayName', 'email', 'photoURL', 'progress', 'goals', 'favorites', 'role']) &&
+             data.uid is string && data.displayName is string && isValidEmail(data.email) &&
+             (!('role' in data) || data.role in ['user', 'admin']);
+    }
+
+    function isValidPost(data) {
+      return hasOnlyAllowedFields(['uid', 'authorName', 'authorPhoto', 'content', 'createdAt']) &&
+             data.uid == request.auth.uid &&
+             data.authorName is string && data.authorName.size() < 100 &&
+             data.content is string && data.content.size() > 0 && data.content.size() < 1000 &&
+             data.createdAt == request.time;
+    }
+
+    function isValidFeedback(data) {
+      return hasOnlyAllowedFields(['sectionId', 'rating', 'comment', 'uid', 'createdAt']) &&
+             data.sectionId is string &&
+             data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+             (!('comment' in data) || (data.comment is string && data.comment.size() < 500)) &&
+             (!('uid' in data) || data.uid == request.auth.uid) &&
+             data.createdAt == request.time;
+    }
+
+    function isValidQuizResult(data) {
+      return hasOnlyAllowedFields(['uid', 'quizId', 'score', 'total', 'createdAt']) &&
+             data.uid == request.auth.uid &&
+             data.quizId is string &&
+             data.score is number && data.total is number &&
+             data.createdAt == request.time;
+    }
+
+    // ===============================================================
+    // Match Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(uid) && isValidUser(request.resource.data) && 
+                      (!('role' in request.resource.data) || request.resource.data.role == 'user');
+      allow update: if isOwner(uid) && isValidUser(request.resource.data) && 
+                      (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /posts/{postId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidPost(request.resource.data);
+      allow update: if false; // Posts are immutable for now
+      allow delete: if isOwner(resource.data.uid) || isAdmin();
+    }
+
+    match /feedback/{feedbackId} {
+      allow read: if isAdmin();
+      allow create: if isValidFeedback(request.resource.data);
+    }
+
+    match /quizResults/{resultId} {
+      allow read: if isOwner(resource.data.uid) || isAdmin();
+      allow create: if isAuthenticated() && isValidQuizResult(request.resource.data);
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.uid);
+      allow create: if isAuthenticated(); // For now, anyone can notify (e.g. system or other users)
+      allow update: if isOwner(resource.data.uid) && 
+                      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isOwner(resource.data.uid);
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
